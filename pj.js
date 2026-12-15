@@ -36,7 +36,6 @@ function bindRig(root) {
  const _e = new T.Euler(0, 0, 0, 'XYZ');
  const _dq = new T.Quaternion();
  const _pw = new T.Quaternion();
- const _rw = new T.Quaternion();
 
  function poseBoneWorld(name, ex, ey, ez, order = 'XYZ') {
   const b = bones.get(name);
@@ -77,10 +76,20 @@ export function createPJ(scene, pjGltf) {
  root.position.set(0, 0, 0);
 
  const rig = bindRig(root);
+ // A slightly larger head and warm edges help the expression read in a wide shot.
+ const head = rig.bones.get('DEF-head');
+ if (head) head.scale.setScalar(1.19);
  const eyes = [];
+ const palette = {PJ_Shirt:0xe5d4b7,PJ_ShirtTrim:0x9cb8bf,PJ_Tee:0x1b4269,
+  PJ_Pants:0x223658,PJ_Shoe:0xb8bdc3,PJ_Hair:0x231829,PJ_HairShine:0x352335,
+  PJ_Cheek:0xcd7057,PJ_Skin:0xc78a70,PJ_EyeDark:0x281621};
  root.traverse(o => {
   if (o.isMesh) {
    o.frustumCulled = false;
+   const m=o.material;
+   if (palette[m.name]) m.color.setHex(palette[m.name]);
+   if (m.name==='PJ_EyeDark') m.roughness=.19;
+   if (m.name==='PJ_Skin') {m.roughness=.69;m.emissive.setHex(0x361014);m.emissiveIntensity=.34;}
    if (o.morphTargetInfluences && o.morphTargetInfluences.length > 0) eyes.push(o);
   }
  });
@@ -99,13 +108,13 @@ export function createPJ(scene, pjGltf) {
   rig.poseBone('DEF-neck', 0.04 * give - 0.04 * panY, 0.08 * panX, -0.03 * wave);
   rig.poseBone(
    'DEF-head',
-   0.04 * sin(t * 1.45) + 0.11 * give - 0.07 * panY,
-   -0.06 + 0.07 * sin(t * 0.68) + 0.16 * panX,
-   0.04 * sin(t * 1.05) - 0.09 * wave
+   0.032 * sin(t * 1.45) + 0.19 * give + 0.04 * panY,
+   -0.105 + 0.081 * sin(t * 0.68) + 0.14 * panX,
+   0.052 * sin(t * 1.05) - 0.15 * wave + .033 * idle
   );
 
   // Smooth natural blink via exported Blender Shape Key morph target
-  const blink = pow(max(0, cos(t * 1.55)), 230);
+  const blink = pow(max(0, cos(t * 1.55 + .49 * sin(t*.81))), 145);
   for (const eye of eyes) eye.morphTargetInfluences[0] = blink;
 
   // Right arm (screen left, -X): idle relaxed at side, cheerful wave, or cradling bouquet
@@ -113,11 +122,11 @@ export function createPJ(scene, pjGltf) {
   // In give, forearms and hands switch to 'YXZ' so Rx swings arms forward (+Z)
   // before Ry turns the forearms inward across the bouquet.
   const waveLift = wave;
-  const waveSwing = sin(t * 7.2) * wave;
-  const armOrder = give > 0.35 ? 'YXZ' : 'ZXY';
+  const waveSwing = sin(t * 6.75);
+  const armOrder = 'YXZ';
   const rShX = -0.04 * idle - 0.14 * waveLift - 0.56 * give;
   const rShY = 0.16 * give;
-  const rShZ = 0.36 * idle - 1.38 * waveLift + 0.42 * give + 0.03 * sin(t * 1.5) * idle;
+  const rShZ = 0.418 * idle - 1.38 * waveLift + 0.42 * give + 0.03 * sin(t * 1.5) * idle;
   rig.poseBone('DEF-collarR', -0.04 * waveLift, 0.04 * give, -0.08 * waveLift);
   rig.poseBone('DEF-upper_armR', rShX, rShY, rShZ, armOrder);
   rig.poseBone(
@@ -138,7 +147,7 @@ export function createPJ(scene, pjGltf) {
   // Left arm (screen right, +X): relaxed by side or cradling bouquet warmly
   const lShX = -0.04 * idle - 0.04 * waveLift - 0.56 * give;
   const lShY = -0.16 * give;
-  const lShZ = -0.36 * (idle + waveLift * 0.85) - 0.42 * give - 0.03 * sin(t * 1.5 + 0.6) * idle;
+  const lShZ = -0.41 * (idle + waveLift * 0.85) - 0.42 * give - 0.03 * sin(t * 1.5 + 0.6) * idle;
   rig.poseBone('DEF-collarL', 0, -0.04 * give, 0);
   rig.poseBone('DEF-upper_armL', lShX, lShY, lShZ, armOrder);
   rig.poseBone(

@@ -6,6 +6,7 @@ import {EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, Ton
 import {createNoise3D} from 'simplex-noise';
 import {loadCharacterAssets, createPJ, createViewerHand} from './pj.js';
 import {createWorld} from './world.js';
+import {companion} from './companion.js';
 import {createBook} from './book.js';
 
 const {sin, cos, pow, PI} = Math, TAU = PI * 2;
@@ -64,7 +65,11 @@ const flowerMaterial = new T.ShaderMaterial({
  col+=.15*pow(1.-abs(N.z),3.)*vec3(.5,.85,1.);
  col+=vec3(.24,.42,.64)*smoothstep(.965,1.,w)*smoothstep(.03,.45,t);
  col+=.09*pow(max(0.,light),12.)*vec3(.36,.59,.88);
+ // Warm transmitted light from the stamens and a cool edge on the outer petals.
+ col+=vec3(.36,.145,.028)*exp(-t*8.)*(.6+.4*wave);
+ col+=vec3(.12,.08,.28)*pow(1.-abs(N.z),2.)*t;
  gl_FragColor=vec4(col,1.);
+ #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`
 });
@@ -166,7 +171,7 @@ function wrapping(group) {
   return [sin(a) * r, -2.33 - t * (1.34 + .17 * cos(6 * a)), cos(a) * r * .78 - .4];
  }), papers[0]);
  for (let i = 0; i < 8; i++) line(group, [[.23 * sin(i), -2.32, -.4], [.3 * sin(i), -3.65, -.34], [.39 * sin(i), -4.02 + random() * .32, -.34]], .065, greens[i % 3]);
- const silk = mat(0x244ca4, {roughness: .26, metalness: .17});
+ const silk = mat(0x1c479d, {roughness: .26, metalness: .17});
  for (const side of [-1, 1]) {
   mesh(group, surface(9, 40, (u, t) => {
    const a = t * TAU, w = (u - .5) * (.16 + .54 * sin(PI * t));
@@ -237,8 +242,8 @@ export async function createScene(canvas, assets = {}) {
  pmrem.dispose();
 
  const camera = new T.PerspectiveCamera(36, 1, .08, 90);
- scene.add(new T.HemisphereLight(0xcbe8ff, 0x3b4d80, 1.18));
- const sun = new T.DirectionalLight(0xffe5bd, 1.75); sun.position.set(-4, 6, 6); scene.add(sun);
+ scene.add(new T.HemisphereLight(0xcbe8ff, 0x493474, .97));
+ const sun = new T.DirectionalLight(0xffd0a6, 1.75); sun.position.set(-4, 6, 6); scene.add(sun);
  const rim = new T.DirectionalLight(0x63c5ff, 2.25); rim.position.set(3, 3, -4); scene.add(rim);
 
  const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -248,7 +253,7 @@ export async function createScene(canvas, assets = {}) {
  const world = createWorld(scene, maxAniso, assets.lakeImg || null);
  const book = createBook(scene, assets.paintingImg || null, maxAniso);
 
- const bouquet = new T.Group(), garden = banks();
+ const bouquet = new T.Group(), garden = banks(), rabbit = companion(scene);
  // Divergence-free 3D curl-noise field via simplex-noise for organic petal & spark vortex
  const noise3D = createNoise3D();
  function curlOffset(x, y, z, t) {
@@ -260,8 +265,10 @@ export async function createScene(canvas, assets = {}) {
  }
 
  const motes = Array.from({length: 20}, (_, i) => {
-  const g = new T.Group(); scene.add(g);
-  lily(g, [0, 0, 0], 1, [0, 0, i], .05)(1);
+  const material = flowerMaterial.clone();
+  material.uniforms.hue.value = .12;
+  const g = new T.Mesh(petal(i % 6), material);
+  scene.add(g);
   return g;
  });
 
@@ -285,8 +292,8 @@ export async function createScene(canvas, assets = {}) {
  const glow = new T.PointLight(0xffc884, 0, 6); scene.add(glow); glow.position.set(0, 1.53, 1.6);
 
  const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
- let ceiling = weak ? 920 : 1480;
- let useComposer = true;
+ let ceiling = weak ? 1050 : 1770;
+ let useComposer = renderer.extensions.has('EXT_color_buffer_float');
  scene.add(garden, bouquet);
 
  const positions = [
@@ -339,8 +346,8 @@ export async function createScene(canvas, assets = {}) {
  // HDR Postprocessing pipeline (EffectComposer + BloomEffect + VignetteEffect + ACES Filmic ToneMappingEffect)
  const composer = new EffectComposer(renderer, {frameBufferType: T.HalfFloatType, multisampling: 0});
  const renderPass = new RenderPass(scene, camera);
- const bloomEffect = new BloomEffect({mipmapBlur: true, luminanceThreshold: 1.08, luminanceSmoothing: 0.32, intensity: 0.45, radius: 0.62});
- const vignetteEffect = new VignetteEffect({offset: 0.34, darkness: 0.36});
+ const bloomEffect = new BloomEffect({mipmapBlur: true, luminanceThreshold: .88, luminanceSmoothing: .24, intensity: .57, radius: .72});
+ const vignetteEffect = new VignetteEffect({offset: 0.32, darkness: 0.29});
  const toneMappingEffect = new ToneMappingEffect({mode: ToneMappingMode.ACES_FILMIC});
  const effectPass = new EffectPass(camera, bloomEffect, vignetteEffect, toneMappingEffect);
  composer.addPass(renderPass);
@@ -355,7 +362,7 @@ export async function createScene(canvas, assets = {}) {
  function resize() {
   w = Math.max(1, canvas.clientWidth);
   h = Math.max(1, canvas.clientHeight);
-  const dpr = Math.min(devicePixelRatio, 1.65, ceiling / Math.max(w, h));
+  const dpr = Math.min(Math.max(devicePixelRatio, 1.23), 1.7, ceiling / Math.max(w, h));
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   composer.setSize(w, h, false);
@@ -367,6 +374,7 @@ export async function createScene(canvas, assets = {}) {
   if (w !== canvas.clientWidth || h !== canvas.clientHeight) resize();
   const aspect = w / h, portrait = aspect < 1.02, r = film;
   camera.clearViewOffset();
+  rabbit(phase,time,aspect,panX,panY,15.4);
 
   const inBook = ['book', 'speech', 'close'].includes(phase);
   const meeting = ['land', 'ask', 'give'].includes(phase);
@@ -387,8 +395,8 @@ export async function createScene(canvas, assets = {}) {
   bouquet.rotation.set(0, 0, 0);
 
   let bookOpen = 0;
-  sun.intensity = inBook ? 1.12 : 1.75;
-  rim.intensity = inBook ? 1.45 : 2.25;
+  sun.intensity = inBook ? .89 : meeting ? 1.52 : 1.47;
+  rim.intensity = inBook ? .95 : meeting ? 3.7 : 2.35;
 
   if (inBook) {
    const bookRes = book.update({time, phase, age, panX, panY, portrait, dedication, speech, speechLineTime, camera});
@@ -405,12 +413,12 @@ export async function createScene(canvas, assets = {}) {
    const wave = intro ? ease((age - 1.4) / 1.1) * (1 - ease((age - 4.6) / 1.2)) : giving ? ease(age / 1.1) * (1 - ease((age - 2.6) / 1.2)) : 0;
    pj.pose(time, wave, ease((reveal - 2.7) / 2.6), panX, panY);
 
-   const look = blend(1.38, 1.54, push) + 0.14 * frame;
+   const look = blend(1.38, 1.54, push) + (portrait ? .12 : -.065) * frame;
    const az = (1 - push) * -0.59 + 0.042 * sin(time * 0.6) + 0.40 * sin(ease((reveal - 2) / 9) * PI * 2);
-   const d = blend(10.0, portrait ? 9.1 : 7.6, push) - 1.5 * ease((reveal - 3.5) / 3.7) + 0.92 * ease((reveal - 8) / 3);
+   const d = blend(9.52, portrait ? Math.max(8.4, 3.25 / aspect) : 6.5, push) - 1.5 * ease((reveal - 3.5) / 3.7) + 0.92 * ease((reveal - 8) / 3);
    camera.position.set(sin(az) * d, look + 1.05 * (1 - push) + 0.10 * sin(time * 0.58), cos(az) * d);
    camera.lookAt(0, look, 0);
-   camera.setViewOffset(w, h, portrait ? -w * 0.075 * wave : -w * 0.215 * frame, portrait ? h * 0.095 * frame : 0, w, h);
+   camera.setViewOffset(w, h, portrait ? -w * 0.075 * wave : -w * 0.215 * frame, portrait ? h * 0.167 * frame : 0, w, h);
 
    garden.children.forEach((g, i) => {
     g.position.set((i * 2 - 1) * (3.95 + d * 0.24 * aspect), -1.25, 0);
@@ -427,7 +435,7 @@ export async function createScene(canvas, assets = {}) {
      const curlAmp = sin(fly * PI) * 0.32;
      m.position.set(bx + cx * curlAmp, by + cy * curlAmp, bz + cz * curlAmp);
      m.rotation.set(0.58 * sin(i + age), a + 0.35, age * 0.94 + i);
-     m.scale.setScalar((0.14 + 0.07 * sin(PI * fly)) * (1 - ease((fly - 0.82) / 0.18)));
+     m.scale.setScalar((.088 + .062 * sin(PI * fly)) * (1 - ease((fly - 0.82) / 0.18)));
     });
 
     // Update 72 curl-noise golden vortex sparks
@@ -453,11 +461,11 @@ export async function createScene(canvas, assets = {}) {
   } else if (r < 0) {
    // Start, Up, Intro, Cards, Reach, Return: grounded meadow banks below -> starry skyward crane above
    const dist = 15.4, span = dist * Math.tan(PI / 10);
-   const size = Math.min(1.05, aspect * 1.04);
+   const size = Math.min(.83, aspect * 1.03);
    const push = travel * 0.67;
    garden.children.forEach((bank, i) => {
     const side = i * 2 - 1;
-    bank.position.set(side * span * aspect, -span - 0.11 + sin(time * 0.65 + i) * 0.039, 0);
+    bank.position.set(side * span * aspect, -span - 0.27 + sin(time * 0.65 + i) * 0.039, 0);
     bank.scale.setScalar(size);
     bank.rotation.z = 0.018 * sin(time * 0.58 + i * 1.73);
    });
@@ -471,7 +479,7 @@ export async function createScene(canvas, assets = {}) {
    const high = [-0.65, 1.84, 0.65, -0.91, 1, 7.78, 0.18];
    const sweep = [0.66, 1.38, 1.1, 0.53, 0.24, 9.5, -0.11];
    const ribbon = [0.02, -2.21, 0.39, 0.57, -0.31, 5.72, 0.16];
-   const dist = portrait ? Math.max(24.8, 14.4 / aspect) : 17.9;
+   const dist = portrait ? Math.max(24.8, 14.4 / aspect) : Math.max(18.8, 26 / aspect);
    const full = [0, 0.29, 0.15, 0.04, 0.105, dist, 0];
    const mix = (a, b, s) => a.map((v, i) => blend(v, b[i], s));
    const stop = r < 2.95 ? mix(start, end, ease(r / 3.2)) : r < 5.75 ? mix(high, sweep, ease((r - 2.8) / 3.23)) : mix(ribbon, full, ease((r - 5.75) / 4.28));
@@ -493,7 +501,8 @@ export async function createScene(canvas, assets = {}) {
   if (hand.palm.visible) {
    camera.updateMatrixWorld();
    const s = ease(age / 3.7), grab = ease((age - 4) / 1.2);
-   _handPos.set(0.62 - 0.38 * s, -2.78 + 0.52 * s + 0.22 * grab, -6.4);
+   hand.palm.scale.setScalar(1.06 + .16*grab);
+   _handPos.set(0.62 - 0.38 * s, -2.78 + .75 * s + .24 * grab, -6.4);
    hand.palm.position.copy(camera.localToWorld(_handPos));
    _handEuler.set(-0.34 + 0.14 * grab, 0.22 - 0.12 * s, 0.26 + 0.07 * sin(time * 1.36));
    _handQ.setFromEuler(_handEuler);
@@ -550,7 +559,7 @@ export async function createScene(canvas, assets = {}) {
  draw.simplify = () => {
   if (useComposer) {
    useComposer = false;
-   ceiling = 830;
+   ceiling = 970;
    resize();
   } else if (ceiling > 720) {
    ceiling = 720;

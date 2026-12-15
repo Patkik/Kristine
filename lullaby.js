@@ -1,7 +1,6 @@
-// The original four-bar theme, with a gently delayed upper octave.
-let ctx,bus,echo,n=0,next=0,voice,source,muted=false,master,speech,pending=0;
-const chords=[[50,57,61,66],[45,52,61,64],[47,54,57,62],[43,50,59,62]];
-const tune=[78,81,85,83,81,76,73,76,74,78,81,85,83,79,78,76];
+// After the Last Exam. One audio clock for the four orchestral cues, Foley and narration.
+let ctx, bus, master, scoreBus, current, voice, source, speech, pending = 0;
+const tracks = new Map();
 function note(key,when,vol,decay,soft=.024){
  if(!ctx||!key||!master)return;
  const start=ctx.currentTime+when;
@@ -14,38 +13,76 @@ function note(key,when,vol,decay,soft=.024){
   wave.connect(env).connect(bus);wave.start(start);wave.stop(start+decay*life+.08);
  }
 }
-function schedule(){
- if(!ctx||ctx.state!=='running')return;
- next=Math.max(next,ctx.currentTime);
- while(next<ctx.currentTime+.27){
-  const bar=Math.floor(n/8)%4,step=n%8,beat=next-ctx.currentTime,h=chords[bar];
-  if(!step)h.forEach((k,i)=>note(k,beat+i*.057,.031,3.88,.052));
-  if(step%2===0)note(tune[(n/2)%16],beat+.018,.048,2.12);
-  else note(h[[1,2,3,2][(step-1)/2]]+12,beat,.019,1.65);
-  next+=.389;n++;
- }
+export async function prepareAudio(uri, score) {
+ const Audio = window.AudioContext || window.webkitAudioContext;
+ if (!Audio) return false;
+ ctx = new Audio();
+ master = ctx.createGain();
+ master.connect(ctx.destination);
+ scoreBus = ctx.createGain();
+ scoreBus.gain.value = .78;
+ scoreBus.connect(master);
+ bus = ctx.createGain();
+ bus.gain.value = .31;
+ const dry = ctx.createBiquadFilter();
+ dry.frequency.value = 3100;
+ bus.connect(dry).connect(master);
+ const echo = ctx.createDelay();
+ echo.delayTime.value = .32;
+ const gain = ctx.createGain();
+ gain.gain.value = .16;
+ dry.connect(echo).connect(gain);
+ gain.connect(echo);
+ gain.connect(master);
+ await ctx.suspend();
+ const decode = data => {
+  const raw = atob(data.split(',')[1]), bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; ++i) bytes[i] = raw.charCodeAt(i);
+  return ctx.decodeAudioData(bytes.buffer);
+ };
+ // Decode separately so a damaged cue cannot disable the voice track.
+ await Promise.allSettled([
+  decode(uri).then(buffer => voice = buffer),
+  ...Object.entries(score).map(async ([id, data]) => tracks.set(id, await decode(data)))
+ ]);
+ return !!voice || tracks.size > 0;
 }
 
-export async function prepareAudio(uri){
- if(!window.AudioContext)return;
- ctx=new AudioContext();
- master=ctx.createGain();master.connect(ctx.destination);
- bus=ctx.createGain();bus.gain.value=.61;
- const dry=ctx.createBiquadFilter();dry.frequency.value=2250;bus.connect(dry).connect(master);
- echo=ctx.createDelay();echo.delayTime.value=.584;
- const gain=ctx.createGain();gain.gain.value=.19;
- dry.connect(echo).connect(gain);gain.connect(echo);gain.connect(master);
- await ctx.suspend();
- const bytes=Uint8Array.from(atob(uri.split(',')[1]),c=>c.charCodeAt(0));
- voice=await ctx.decodeAudioData(bytes.buffer);
- setInterval(schedule,125);
+export function cue(phase) {
+ if (!ctx) return;
+ const id = ({
+  start: null, book: 'book', intro: 'memories', land: 'book', give: 'bloom', end: 'letter'
+ })[phase];
+ if (id === undefined || current?.id === id) return;
+ const t = ctx.currentTime, fade = id ? 1.36 : .36;
+ if (current) {
+  const {node, level} = current;
+  const gain = level.gain, volume = gain.value;
+  gain.cancelScheduledValues(t);
+  gain.setValueAtTime(volume, t);
+  gain.linearRampToValueAtTime(0, t + fade);
+  node.stop(t + fade + .03);
+  current = null;
+ }
+ if (!id || !tracks.has(id)) return;
+ const node = ctx.createBufferSource(), level = ctx.createGain();
+ node.buffer = tracks.get(id);
+ node.loop = true;
+ level.gain.setValueAtTime(0, t);
+ level.gain.linearRampToValueAtTime(1, t + (phase === 'book' ? .62 : fade));
+ node.connect(level).connect(scoreBus);
+ node.start(t);
+ current = {node, level, id};
 }
-export function play(on,audible){
- if(!ctx)return;
- master.gain.setTargetAtTime(audible?1:0,ctx.currentTime,.016);
- if(on)ctx.resume().then(schedule).catch(()=>{});else ctx.suspend();
+export function play(on, audible) {
+ if (!ctx) return;
+ master.gain.setTargetAtTime(audible ? 1 : 0, ctx.currentTime, .016);
+ if (on) ctx.resume().catch(()=>{});
+ else ctx.suspend();
 }
-export function quiet(low){if(ctx)bus.gain.setTargetAtTime(low?.154:.61,ctx.currentTime,.31)}
+export function quiet(low) {
+ if (scoreBus) scoreBus.gain.setTargetAtTime(low ? .155 : .78, ctx.currentTime, low ? .115 : .55);
+}
 export function silence(){
  if(source){source.stop();source.disconnect();source=null}
 }

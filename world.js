@@ -70,6 +70,9 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
      uMap: {value: backdropTex},
      uOffset: {value: new T.Vector2(0, 0)},
      uScale: {value: 1},
+     uTime: {value: 0},
+     uHorizon: {value: .21},
+     uFocus: {value: 0},
      uAspect: {value: 16 / 9},
      uSkyward: {value: 0},
      uDim: {value: 0}
@@ -89,24 +92,47 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
      uniform float uAspect;
      uniform float uSkyward;
      uniform float uDim;
+     uniform float uHorizon;
+     uniform float uTime;
+     uniform float uFocus;
      void main() {
-      float texAspect = 16.0 / 9.0;
-      vec2 uv = vUv - 0.5;
-      if (uAspect > texAspect) {
-       uv.y *= texAspect / uAspect;
-      } else {
-       uv.x *= uAspect / texAspect;
-      }
-      uv /= uScale;
-      uv += 0.5 + uOffset;
-      // Gently pan upward toward deep starry zenith during skyward chapters
-      uv.y = mix(uv.y, 0.72 + (vUv.y - 0.5) * 0.45, uSkyward);
-      vec2 clamped = clamp(uv, vec2(0.002), vec2(0.998));
-      vec3 col = texture2D(uMap, clamped).rgb;
-      col *= (1.0 - 0.55 * uSkyward) * (1.0 - 0.35 * uDim);
-      // Subtle deep navy zenith tint when gazing straight up
-      col = mix(col, vec3(0.010, 0.036, 0.095), uSkyward * 0.58);
+      // Reframe the valley for the current lens. Keep the far shore behind the pier.
+      float top = 1.0 - uHorizon;
+      float scale = min(.76 / top, 1.70 / uAspect) / uScale;
+      vec2 uv = vec2(.5 + (vUv.x - .5) * uAspect * scale * .5625,
+                      .218 + (vUv.y - uHorizon) * scale) + uOffset;
+      uv.y += .51 * uSkyward;
+      float depth = max(0., .215 - uv.y);
+      float water = smoothstep(.0,.026,depth);
+      // Continue the village reflections under the dock. Ripples widen toward the lens.
+      float p = uv.x * 115. + depth * 340.;
+      float wobble = sin(p + uTime * 1.4 + sin(depth * 183.)) +
+                     sin(uv.x * 172. - depth * 470. + sin(p) + uTime * .74);
+      uv.x += water * (.00085 + depth * .009) * wobble;
+      uv.y = max(uv.y, .012 + .040 * (1. - exp(-max(0.,-uv.y) * 12.)));
+      uv.y += water * .003 * wobble;
+      vec3 col = texture2D(uMap, clamp(uv, vec2(.002), vec2(.998))).rgb;
+      col *= 1. - .86 * smoothstep(.055, .37, depth);
+      col = mix(col, vec3(.002, .008, .038), smoothstep(.84,1.18,uv.y));
+      col *= vec3(.78,.86,1.06) * (1. - .45 * uDim);
+      col += vec3(.004,.009,.019) * water;
+      col *= 1. - .56 * uFocus;
+      // A moon with a warm penumbra, the same angular size on both aspect ratios.
+      float mobile = 1.0 - smoothstep(.85,1.15,uAspect);
+      vec2 moon = vec2(mix(.17,.205,mobile),mix(.779,.85,mobile));
+      moon += uFocus * vec2(-.057, .087);
+      moon.y -= .81 * uSkyward;
+      vec2 m = (vUv - moon + uOffset*.23) * vec2(uAspect,1.);
+      m /= min(1., .43 + uAspect * .52) * (1. - .38 * uFocus);
+      float mr = length(m);
+      float crescent = (1. - smoothstep(.055,.0568,mr)) *
+                       smoothstep(.050,.052,length(m - vec2(.021,.019)));
+      vec3 lunar = vec3(.118,.213,.57) * exp(-mr*13.) + vec3(.19,.112,.05)*exp(-mr*33.);
+      lunar += crescent * vec3(3.8,2.85,1.42);
+      col += lunar * (1. - .86*uFocus) * (1. - uDim) * (1. - uSkyward);
       gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
      }
     `
    })
@@ -120,7 +146,7 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
  const pier = new T.Group();
  root.add(pier);
  const woodTex = makeWoodTexture(maxAniso);
- const plankGeo = new T.BoxGeometry(12.6, 0.11, 0.39);
+ const plankGeo = new T.BoxGeometry(12.6, 0.11, 0.416);
  const sideGeo = new T.BoxGeometry(0.28, 0.22, 6.9);
  const postGeo = new T.CylinderGeometry(0.145, 0.165, 1.52, 12);
  const capGeo = new T.CylinderGeometry(0.175, 0.175, 0.07, 12);
@@ -224,7 +250,8 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
     vec3 moonDir = normalize(vec3(-0.24, 0.36, -0.90));
     vec3 H = normalize(moonDir + V);
     float spec = pow(max(dot(N, H), 0.0), 56.0);
-    float moonPath = exp(-pow((vWorld.x + 1.8) * 0.16, 2.0));
+    float axis = (vWorld.x + 1.8) * .16;
+    float moonPath = exp(-axis * axis);
 
     // Warm lantern interreflection pool on water beneath pier edge
     float dL = length(vWorld.xz - uLanternPos.xz);
@@ -239,12 +266,16 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
     // Smooth blend into lake.webp horizon & side edges
     float fadeDist = 1.0 - smoothstep(14.0, 44.0, -vWorld.z);
     float fadeSide = 1.0 - smoothstep(26.0, 44.0, abs(vWorld.x));
-    float alpha = clamp(fadeDist * fadeSide * 0.86, 0.0, 0.88);
+    float nearFade = 1.0 - smoothstep(-.5, 4.9, vWorld.z);
+    float alpha = fadeDist * fadeSide * nearFade * .19;
+    col *= .58;
     gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
    }
   `
  });
- const water = new T.Mesh(new T.PlaneGeometry(92, 58, 1, 1), waterMat);
+ const water = new T.Mesh(new T.PlaneGeometry(92, 64, 1, 1), waterMat);
  water.rotation.x = -Math.PI / 2;
  water.position.set(0, -0.56, -24);
  root.add(water);
@@ -291,7 +322,7 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
  finial.position.y = 0.465;
  lantern.add(finial);
 
- const lanternLight = new T.PointLight(0xffb964, 2.4, 9.5, 1.45);
+ const lanternLight = new T.PointLight(0xffa342, 2.4, 9.5, 1.45);
  lanternLight.position.set(0, 0.23, 0);
  lantern.add(lanternLight);
 
@@ -439,20 +470,24 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
   if (backdrop) {
    const u = backdrop.material.uniforms;
    u.uAspect.value = aspect;
-   u.uSkyward.value = inSky ? 1 : skyward;
-   u.uScale.value = 1.05 + (inSky ? 0.55 : skyward * 0.55);
-   // Shift slightly on portrait so crescent moon stays framed top-left just like #lake
-   u.uOffset.value.set((portrait ? -0.14 : -0.02) + panX * 0.012, -panY * 0.008);
-   u.uDim.value = inBook ? 0.42 : 0;
+   u.uSkyward.value = skyward;
+   u.uScale.value = 1 + skyward * .46;
+   u.uTime.value = time;
+   u.uHorizon.value = inMeet || inBloom ? .43 : .20;
+   u.uFocus.value = inMeet ? .44 : inBloom ? .83 : 0;
+   const center = portrait ? (inMeet || inBloom ? .12 : -.093) : 0;
+   u.uOffset.value.set(center + panX * .01, -panY * .006);
+   u.uDim.value = inBook ? .58 : 0;
   }
 
   // Keep pier cleanly at y=0 for book/PJ, or lowered beneath bouquet stems (-4.18) in bloom/end
   const pierY = inBloom ? -4.18 : 0;
-  pier.position.y = pierY;
+  pier.position.set(0, pierY, inBloom ? 1.45 : 0);
+  pier.scale.z = inBloom ? 2.8 : 1;
   water.position.y = pierY - 0.56;
   const showPier = inBook || inMeet || (inBloom && (film > 6.5 || phase === 'end'));
   pier.visible = showPier;
-  water.visible = showPier;
+  water.visible = showPier && !inBook;
   mossMounds.visible = inMeet;
   lantern.visible = inBook || inMeet;
 
@@ -465,9 +500,9 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
   auroraMat.uniforms.uAlpha.value = inSky ? 0.55 : 0.12;
 
   if (inBook) {
-   lantern.position.set(portrait ? -2.15 : -2.12, 0.0, portrait ? -0.55 : 0.24);
+   lantern.position.set(portrait ? -2.15 : -1.92, 0.0, portrait ? -0.55 : -.66);
    lantern.scale.setScalar(0.82);
-   lanternLight.intensity = 1.55 * flicker;
+   lanternLight.intensity = 2.15 * flicker;
    contactShadow.visible = true;
    contactShadow.position.set(-0.22 * bookOpen, 0.004, 0);
    contactShadow.scale.set(2.0 + 1.45 * bookOpen, 2.55, 1);
@@ -475,7 +510,7 @@ export function createWorld(scene, maxAniso = 4, lakeImg = null) {
   } else if (inMeet) {
    lantern.position.set(portrait ? -1.25 : -1.85, 0.0, -0.32);
    lantern.scale.setScalar(0.95);
-   lanternLight.intensity = 2.15 * flicker;
+   lanternLight.intensity = 3.55 * flicker;
    contactShadow.visible = true;
    contactShadow.position.set(0, 0.004, -0.02);
    contactShadow.scale.set(1.28, 0.85, 1);

@@ -2,7 +2,7 @@ import gsap from 'gsap';
 import {magicLetter} from './letter.js';
 import {createScene} from './flowers.js';
 import {nightSky} from './sky.js';
-import {play, chime, speak, silence, quiet, prepareAudio, voiceTime, rustle} from './lullaby.js';
+import {play, cue, chime, speak, silence, quiet, prepareAudio, voiceTime, rustle} from './lullaby.js';
 
 const $ = s => document.querySelector(s), icon = id => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const main = $('main'), copy = $('#copy'), note = $('#note'), go = $('#go'), no = $('#no'), rabbit = $('#rabbit'), action = $('#action'), book = $('#bookBox'), gallery = $('#gallery'), photo = $('#photo'), stage = $('#stage');
@@ -33,11 +33,13 @@ function controls() {
  button('#music', sound ? 'Mute sound' : 'Enable sound', sound ? 'sound' : 'mute');
  button('#hold', paused ? 'Resume' : 'Pause', paused ? 'play' : 'pause');
  main.classList.toggle('paused', paused);
+ $('#music').setAttribute('aria-pressed', String(sound));
  const stopped = paused || document.hidden;
  main.getAnimations({subtree: true}).forEach(a => {
   if (stopped && a.playState === 'running') a.pause();
   else if (!stopped && a.playState === 'paused') a.play();
  });
+ gsap.globalTimeline.paused(stopped);
  if (started) play(!stopped, sound);
 }
 function prompt(text, arrow = false) {
@@ -77,10 +79,10 @@ function words(el, parts) {
 }
 
 const dedication = [
- ['I’m so proud of you.', 4.4, 6.7],
- ['I didn’t want to wait for the results to tell you that.', 7.45, 11.75],
- ['I know you worked as hard as you could.', 12.45, 15.7],
- ['And just know that I’m a witness to your greatness :))', 16.45, 20.65]
+ ['Tine, you did it.', 4.4, 6.5],
+ ['I saw how hard you worked for this.', 7.1, 11.4],
+ ['I know you’re still waiting for the results.', 12.1, 16.3],
+ ['But I can already tell you I’m proud of you.', 16.8, 20.65]
 ].map(([s, a, b]) => { let k = 0; return s.split(' ').map(w => { const start = a + k * (b - a) / s.length; k += w.length + 1; return [w, start, a + (k - 1) * (b - a) / s.length]; }); });
 
 const speechData = [
@@ -114,30 +116,31 @@ function pagePose(a) {
 }
 
 const cards = [
- [3, 'November 4', 'That little smile', 'Two photos, one very pretty girl. I tried to pick a favorite and ended up saving both.', 'Two portraits of Tine in glasses', .35, .3, .69],
- [4, 'November 6', 'All those lights', 'The campus looked so pretty that night. I still looked at your smile first.', 'Tine, the lights outside and the crowd inside', .53, .5, .76],
- [0, 'November 23', 'Side by side', 'There we are in the river. Somewhere behind that tiny hero is the prettiest teammate I know.', 'Two teammates beside each other in the river', .49, .49, .437],
- [1, 'November 27 · morning', 'Twenty seconds in', 'The match had barely started and I already wanted a picture of us. Can you blame me? Look how cute you are.', 'Playing together at the start of the match', .5, .48, .46],
- [2, 'November 27 · evening', 'One more game?', 'Same spot, different game. You’re beautiful, Tine. Even on a busy day, I love that we get a little time like this.', 'The pair again during an evening game', .5, .50, .48]
+ [3, 'November 4', 'Two takes', 'I like these two side by side. A little pause in the middle of a busy month.', 'Two portraits of Tine in glasses', .35, .3, .69],
+ [4, 'November 6', 'Campus lights', 'The lights outside, the crowd inside. I’d forgotten how packed it was that night.', 'Tine, the lights outside and the crowd inside', .53, .5, .76],
+ [0, 'November 23', 'Side by side', 'There we are, right by the river. I’m glad we still found time for a game.', 'Two teammates beside each other in the river', .49, .49, .437],
+ [1, 'November 27 · Morning', 'Twenty seconds in', 'I checked the timer. We’d barely started and I’d already taken a screenshot.', 'Playing together at the start of the match', .5, .48, .46],
+ [2, 'November 27 · Evening', 'One more game?', 'Same spot, later that day. Thanks for those games, Tine. They made a busy week a little easier.', 'The pair again during an evening game', .5, .50, .48]
 ];
 
 function setCard(i, dir = 1) {
  card = i; turnAt = state.age;
  const [id, date, title, text, alt] = cards[i], img = $('#window img');
- gallery.dataset.frame = i; img.src = assets.images[i]; img.alt = alt;
+ $('#picture').style.transform = ''; gallery.dataset.frame = i; img.src = assets.images[i]; img.alt = alt;
  $('#stamp').textContent = date; $('#label').textContent = 'Memory  ' + (i + 1) + '  /  5';
  $('#comment h2').textContent = title; $('#comment p').textContent = text;
  $('#thread').textContent = auto ? 'Pause cards' : 'Play all';
  $('#previous').disabled = i === 0; $('#previous').style.opacity = i === 0 ? .4 : 1;
  document.querySelectorAll('#dots span').forEach((d, idx) => d.classList.toggle('on', idx === i));
  if (!reduced) {
+  gsap.killTweensOf(photo);
   gsap.fromTo(photo,
-   {x: dir * 48 + 'vw', rotationY: dir * 64, rotationZ: 12, scale: 0.56, opacity: 0},
-   {x: 0, rotationY: 0, rotationZ: -4, scale: 1, opacity: 1, duration: 1.05, ease: 'power3.out', clearProps: 'x'}
+   {x: dir * 34 + 'vw', rotationY: dir * 45, rotationZ: 8, scale: 0.72, opacity: 0},
+   {x: 0, rotationY: 0, rotationZ: 0, scale: 1, opacity: 1, duration: .92, ease: 'power3.out', clearProps: 'transform,opacity'}
   );
  }
  fadeIn($('#comment'), 1020);
- if (i || dir < 0) { rustle(.51); chime([74 + i, 81]); }
+ if (i || dir < 0) { rustle(.51); chime([[74,78], [76,81], [78,83], [69,76], [71,78]][i]); }
  panCard(0);
 }
 
@@ -154,7 +157,7 @@ function panCard(age) {
   img.style.transformOrigin = '50% 48%';
  }
  if (!reduced && state.phase === 'cards') {
-  photo.style.transform = `perspective(1200px) rotate(-4deg) rotateY(${(state.panX * 5).toFixed(2)}deg) rotateX(${(-state.panY * 3.5).toFixed(2)}deg)`;
+  $('#picture').style.transform = `perspective(1200px) rotate(-4deg) rotateY(${(state.panX * 5).toFixed(2)}deg) rotateX(${(-state.panY * 3.5).toFixed(2)}deg)`;
  }
 }
 
@@ -176,15 +179,16 @@ function show(phase) {
   el.getAnimations().forEach(a => { if (!a.animationName) a.cancel(); });
  });
  if (phase !== 'up') silence();
+ cue(phase);
  quiet(phase === 'speech' || phase === 'up');
  if (['start', 'ask', 'end'].includes(phase)) {
   const start = phase === 'start', ask = phase === 'ask';
   copy.hidden = false; copy.className = start ? 'opening' : ask ? 'question' : 'end';
   $('#flourish').toggleAttribute('hidden', !start);
-  $('h1').innerHTML = start ? 'For Tine' : ask ? 'Can I give you <br>some <em>flowers?</em>' : 'For you, <em>Tine.</em>';
-  $('#caption').textContent = start ? 'A little something from PJ' : 'Seven blue lilies, just because.';
-  on('#caption', !ask); on('#byline', !start); $('#byline').textContent = ask ? 'One last question' : 'From PJ';
-  go.innerHTML = icon(ask ? 'heart' : 'mail') + (start ? 'Open your gift' : ask ? 'Yes, please' : 'Read my letter');
+  $('h1').innerHTML = start ? 'For Tine' : ask ? 'Would you like <br>some <em>flowers?</em>' : 'You did it, <em>Tine!</em>';
+  $('#caption').textContent = start ? 'A little celebration from PJ' : 'I left a note in each blue lily.';
+  on('#caption', !ask); on('#byline', !start); $('#byline').textContent = 'From PJ';
+  go.innerHTML = icon(start ? 'gift' : ask ? 'petals' : 'mail') + (start ? 'Open your gift' : ask ? 'Yes, please' : 'Read my letter');
   queued = false; clicks = 0; no.dataset.bites = 0; no.hidden = !ask; $('#cookie').style.cssText = ''; rabbit.setAttribute('hidden', '');
   $('#joke').hidden = true; on('#again', phase === 'end'); on('#hint', phase === 'end');
   if (phase === 'end') state.film = 11;
@@ -193,7 +197,7 @@ function show(phase) {
    gsap.fromTo('#flourish', {opacity: 0, scale: 0.88}, {opacity: 1, scale: 1, duration: 1.15, ease: 'power3.out', clearProps: 'transform'});
   }
  } else if (phase === 'book') {
-  on('#bookBox', true); rustle(1.6, 650); chime([62, 69, 78]);
+  flare(1220, .65); on('#bookBox', true); rustle(1.6, 650); chime([62, 69, 78]);
  } else if (phase === 'speech') {
   book.hidden = false; lineTime = .89; speech(lineTime); speak(.89, 8.13);
  } else if (phase === 'close') {
@@ -203,12 +207,12 @@ function show(phase) {
   afterWords = words($('#skyLine'), [[['and', 8.17, 8.46], ['look', 8.47, 8.78], ['up', 8.79, 9.15]], [['in', 9.28, 9.53], ['the', 9.56, 9.89], ['sky.', 10.15, 10.68]]]);
   speak(8.13, 11.25);
  } else if (phase === 'intro') {
-  textScene('I kept a few memories.', 'A little of your story, and some of the games we played together. Swipe through them with me.');
+  textScene('A few moments from November', 'I saved these along the way. Remember them?');
   chime([66, 69, 74, 78, 81]); rustle(1.34, 410);
  } else if (phase === 'cards') {
   gallery.hidden = false; gallery.classList.remove('fly'); on('footer', true); auto = false; setCard(0);
  } else if (phase === 'reach') {
-  gallery.hidden = false; gallery.classList.add('fly'); rustle(2.3, 510, .19);
+  gallery.hidden = false; photo.style.cssText = ''; gallery.classList.add('fly'); rustle(2.3, 510, .19);
  } else if (phase === 'return') {
   gallery.hidden = false; rustle(1.7, 390, .2); chime([69, 74, 78, 81, 85]);
  } else if (phase === 'land') {
@@ -238,25 +242,25 @@ function update() {
   const s = voiceTime(8.13 + a); afterWords(s);
   if (s > 11.08 && action.hidden) { quiet(false); prompt('Swipe up', true); }
  }
- if (phase === 'intro' && a > 7.6) return show('cards');
+ if (phase === 'intro' && a > 5.6) return show('cards');
  if (phase === 'cards') {
   if (auto && a - turnAt > 8.6) return nextCard(1);
   panCard(a - turnAt);
  }
  if (phase === 'reach') {
-  if (a > 3.76 && action.hidden) prompt('Reach it');
-  const k = smooth(a / 3.82);
-  photo.style.transform = 'translate3d(' + (-11 * Math.sin(k * 3.14)) + 'vw,' + (-7 * k) + 'vh,' + (-300 * k) + 'px) rotateZ(' + (-4 + 369 * k) + 'deg) rotateY(' + (358 * k) + 'deg) scale(' + (1 - .51 * k) + ')';
+  if ((reduced || a > 3.76) && action.hidden) prompt('Reach for it');
+  const k = reduced ? 1 : smooth(a / 3.82);
+  $('#picture').style.transform = 'translate3d(' + (-11 * Math.sin(k * 3.14)) + 'vw,' + (-7 * k) + 'vh,' + (-300 * k) + 'px) rotateZ(' + (-4 + 11 * k) + 'deg) rotateY(' + (42 * Math.sin(Math.PI * k)) + 'deg) scale(' + (1 - .34 * k) + ')';
  }
  if (phase === 'return') {
   const k = smooth(a / 1.96);
-  photo.style.transform = 'translateY(' + (-7 + 10 * k) + 'vh) rotate(' + (5 + 105 * k) + 'deg) scale(' + (.39 + 3 * k) + ')';
+  $('#picture').style.transform = 'translateY(' + (-7 + 10 * k) + 'vh) rotate(' + (7 - 14 * k) + 'deg) scale(' + (.58 + 2.8 * k) + ')';
   gallery.style.opacity = 1 - k; $('#fade').style.opacity = k;
   if (a > 1.96) { gallery.style.opacity = 1; $('#fade').style.opacity = 0; return show('land'); }
  }
  if (phase === 'land') {
   $('#skyText').style.opacity = 1 - smooth((a - 4.9) / 2.1);
-  if (a > 8.55) { $('#skyText').style.opacity = ''; return show('ask'); }
+  if (a > 7.75) { $('#skyText').style.opacity = ''; return show('ask'); }
  }
  if (phase === 'give') {
   const shot = a < 2.8 ? 0 : a < 7.9 ? 1 : a < 10.76 ? 2 : 3;
@@ -294,8 +298,15 @@ function showStill() {
   const idx = p === 'ask' ? 0 : p === 'land' ? a < 5 ? 1 : 0 : p === 'give' ? a < 3 ? 1 : a < 8 ? 2 : a < 12 ? 3 : 5 : 4;
   data = assets.views[key][idx];
  }
- if (data !== lastStill) { lastStill = data; $('#still').src = data; fadeIn($('#still'), 420); }
- stage.hidden = true; on('#still', true);
+ stage.hidden = true;
+ // The book and sky sequences already have their own backdrop.
+ const visible = !['book', 'speech', 'close', 'up', 'intro', 'cards'].includes(p);
+ on('#still', visible);
+ if (visible && data !== lastStill) {
+  lastStill = data;
+  $('#still').src = data;
+  fadeIn($('#still'), 420);
+ }
 }
 
 function render(force = false) {
@@ -321,11 +332,10 @@ function render(force = false) {
    });
   }
  } else {
-  $('#still').style.opacity = ['cards', 'intro'].includes(p) ? 0 : p === 'up' ? 1 - skyward : book.hidden ? 1 : .35;
   if (['book', 'speech', 'close'].includes(p)) pagePose(reduced && p === 'close' ? 3.1 : a);
   showStill();
  }
- sky({...state, time: reduced ? 1 : time});
+ sky({...state, reduced, time: reduced ? 1 : time});
 }
 
 function frame(now) {
@@ -339,7 +349,7 @@ function frame(now) {
  update(); render();
 }
 
-const jokes = ['That was a tiny bite. He said it was a taste test.', 'He thinks it’s a cookie. I should’ve packed snacks.', 'Tine, he’s eating the alphabet now.', 'One last crumb… and there goes my backup plan.'];
+const jokes = ['I think he mistook the button for a biscuit.', 'Yep. Definitely a biscuit.', 'He’s saving the last bite.', 'So much for saving it.'];
 function crumbs(x, y, count, magic = false) {
  if (reduced) return;
  for (let i = 0; i < count; i++) {
@@ -367,7 +377,7 @@ function chew() {
   activeCue = 'chew'; const edge = 100 - 23 * clicks;
   $('#cookie').style.clipPath = 'polygon(0 0,' + edge + '% 0,' + (edge - 4) + '% 13%,' + (edge + 2) + '% 26%,' + (edge - 3) + '% 44%,' + (edge + 4) + '% 60%,' + edge + '% 79%,' + (edge + 7) + '% 100%,0 100%)';
   const box = no.getBoundingClientRect(); crumbs(box.x + box.width * (edge + 7) / 100, box.y + 9, 14);
-  rustle(.21, 1900, .25); chime([81 - clicks * 2, 76 - clicks * 2]);
+  rustle(.21, 1900, .25); chime([[81,78],[78,74],[76,71],[74,69]][clicks - 1]);
  }
  if (final && t > .68 && activeCue === 'chew') {
   activeCue = 'gulp'; $('#cookie').style.opacity = 0;
@@ -384,7 +394,15 @@ function chew() {
   }
  }
 }
-const wishes = ['For the work that nobody saw. I saw it.', 'For that smile behind your glasses.', 'For every “one more game?”', 'For the days you kept going.', 'For the rest you’ve earned.', 'For the next story we’ll save.', 'For you, Tine. No special reason needed.'];
+const wishes = [
+ 'I saw how much you put into this.',
+ 'I hope you get to sleep in tomorrow.',
+ 'Thanks for being my teammate.',
+ 'You kept going on the hard days, too.',
+ 'Here’s to a night with no more review notes.',
+ 'Let’s play again whenever you feel like it.',
+ 'I’m proud of you, Tine.'
+];
 function petal(x, y, n) {
  if (state.phase !== 'end') return;
  const pts = draw?.project() || [[.5, .27], [.32, .4], [.71, .4], [.32, .49], [.7, .49], [.5, .55], [.5, .43]].map(([a, b]) => [(small() ? a : .717 + (a - .5) * .72) * innerWidth, b * innerHeight]);
@@ -416,19 +434,19 @@ function respond(ev) {
 
 function reset() {
  $('#fade').style.opacity = 0; gallery.style.opacity = 1; $('#skyText').style.opacity = 1; seen.clear();
- $('#hint').textContent = 'Tap a lily for a little message'; show('start');
+ $('#hint').textContent = 'Tap a lily to read a note'; show('start');
 }
 function pause() { if (!$('#hold').hidden) { paused = !paused; controls(); } }
 
 go.onclick = action.onclick = respond; no.onclick = bite;
 $('#hold').onclick = pause; $('#home').onclick = reset;
 $('#music').onclick = () => { started = true; sound = !sound; controls(); };
-$('#listen').onclick = () => show('speech');
+$('#listen').onclick = () => { if (!paused) show('speech'); };
 $('#again').onclick = () => show('give');
-$('#skip').onclick = () => { $('#fade').style.opacity = 0; show('end'); };
+$('#skip').onclick = () => { if (paused) return; $('#fade').style.opacity = 0; show('end'); };
 $('#previous').onclick = () => { if (!paused) nextCard(-1); };
 $('#forward').onclick = () => { if (!paused) nextCard(1); };
-$('#thread').onclick = () => { auto = !auto; turnAt = state.age; $('#thread').textContent = auto ? 'Pause cards' : 'Play all'; };
+$('#thread').onclick = () => { if (paused) return; auto = !auto; turnAt = state.age; $('#thread').textContent = auto ? 'Pause cards' : 'Play all'; };
 const openLetter = magicLetter(note, {chime, quiet, rustle, reduced});
 
 main.onpointerdown = e => {
@@ -466,7 +484,9 @@ async function boot() {
  $('#go').disabled = true; bar.value = 12;
  const warm = async src => { const im = new Image(); im.src = src; await im.decode(); return im; };
  $('.art img').src = assets.painting;
- const media = prepareAudio(assets.music).catch(() => { $('#music').hidden = true; console.warn('Voice decoding unavailable. Playing with text cues.'); });
+ const media = prepareAudio(assets.voice, assets.score).catch(() => false).then(available => {
+  $('#music').hidden = !available;
+ });
  const [, , , , lakeImg, paintingImg] = await Promise.all([
   document.fonts.load('32px Book'),
   document.fonts.load('32px Hand'),
@@ -482,12 +502,16 @@ async function boot() {
  try {
   draw = await createScene(stage, {...assets, lakeImg, paintingImg});
   main.classList.add('webgl-book', 'webgl-lake');
-  bar.value = 78;
-  for (const [phase, age, film] of [['book', 4, -1], ['ask', 2, -1], ['give', 9, -1], ['bloom', 10, 9], ['start', 0, -1]]) {
-   draw({...state, phase, age, film, dedication, speech: speechData, speechLineTime: .89});
-   bar.value += 4;
-   await new Promise(requestAnimationFrame);
-  }
+  bar.value = 90;
+  // Keep loading to one shot. Other chapters share the same renderer and
+  // can finish preparing when the viewer reaches them.
+  draw(state);
+  stage.addEventListener('webglcontextlost', () => {
+   draw = null;
+   main.classList.remove('webgl-book', 'webgl-lake');
+   render(true);
+  }, {once: true});
+  await new Promise(requestAnimationFrame);
  } catch (err) {
   console.warn('Static camera views enabled', err); draw = null;
   main.classList.remove('webgl-book', 'webgl-lake');

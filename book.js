@@ -208,11 +208,23 @@ function createTextPageTexture(maxAniso = 4) {
  bg.width = w; bg.height = h;
  const bgCtx = bg.getContext('2d');
  paintParchmentBase(bgCtx, w, h, 'right');
- bgCtx.fillStyle = '#7c551f';
+ bgCtx.fillStyle = '#684015';
+ // Botanical corners echo the gold-leaf embossing on the cover.
+ for (const [cx,cy,sx,sy] of [[48,48,1,1],[w-48,48,-1,1],[48,h-48,1,-1],[w-48,h-48,-1,-1]]) {
+  bgCtx.save();
+  bgCtx.translate(cx,cy); bgCtx.scale(sx,sy);
+  bgCtx.strokeStyle='#ab8044'; bgCtx.lineWidth=2.6;
+  bgCtx.beginPath(); bgCtx.moveTo(0,93); bgCtx.quadraticCurveTo(8,8,93,0); bgCtx.stroke();
+  for (const a of [.25,.785,1.32]) {
+   bgCtx.save(); bgCtx.rotate(a); bgCtx.beginPath();
+   bgCtx.ellipse(26,0,18,4,0,0,Math.PI*2); bgCtx.fillStyle='#a57737'; bgCtx.fill(); bgCtx.restore();
+  }
+  bgCtx.restore();
+ }
  bgCtx.textAlign = 'center';
  bgCtx.font = '38px Book, Georgia, serif';
  bgCtx.fillText('✧   ❦   ✧', w * 0.5, 118);
- bgCtx.font = '30px Book, Georgia, serif';
+ bgCtx.font = 'italic 34px Book, Georgia, serif';
  bgCtx.fillText('PJ   ·   Tine', w * 0.5, h - 84);
 
  let lastSig = '';
@@ -238,7 +250,7 @@ function createTextPageTexture(maxAniso = 4) {
 
  function drawTimedParagraphs(paragraphs, time, mode) {
   // Compute coarse quantized signature (~24fps ink changes) so static frames skip GPU texture upload!
-  const qTime = Math.round(time * 24);
+  const qTime = Math.round(Math.min(time, mode === 'dedication' ? 21.3 : 8.6) * 24);
   const sig = mode + ':' + qTime;
   if (sig === lastSig) return null;
   lastSig = sig;
@@ -248,12 +260,12 @@ function createTextPageTexture(maxAniso = 4) {
   let activeTip = null;
 
   if (mode === 'dedication') {
-   const font = '58px Hand, cursive';
+   const font = '65px Hand, cursive';
    const maxW = w - 168;
    const blockRows = paragraphs.map(p => wrapLines(p, font, maxW));
    const totalRows = blockRows.reduce((s, r) => s + r.length, 0);
-   const lineH = 78;
-   const paraGap = 28;
+   const lineH = 86;
+   const paraGap = 31;
    const totalH = totalRows * lineH + (blockRows.length - 1) * paraGap;
    let y = (h - totalH) * 0.5 + 16;
 
@@ -284,7 +296,7 @@ function createTextPageTexture(maxAniso = 4) {
         } else {
          g.fillStyle = '#0d1e3a';
         }
-        g.lineWidth = 0.7;
+        g.lineWidth = 1.1;
         g.strokeStyle = g.fillStyle;
         g.strokeText(ch, x, y);
         g.fillText(ch, x, y);
@@ -301,8 +313,8 @@ function createTextPageTexture(maxAniso = 4) {
   } else {
    // Speech page
    const maxW = w - 168;
-   const styles = ['72px Hand, cursive', '50px Book, Georgia, serif', '50px Book, Georgia, serif'];
-   const lineHs = [82, 68, 68];
+   const styles = ['79px Hand, cursive', '59px Book, Georgia, serif', '59px Book, Georgia, serif'];
+   const lineHs = [92, 75, 75];
    const blockRows = paragraphs.map((p, i) => wrapLines(p, styles[i] || styles[2], maxW));
    const totalH = blockRows.reduce((s, r, i) => s + r.length * (lineHs[i] || 68), 0) + (blockRows.length - 1) * 34;
    let y = (h - totalH) * 0.5 + 16;
@@ -336,7 +348,7 @@ function createTextPageTexture(maxAniso = 4) {
          g.fillStyle = pIdx === 0 ? '#0d1e3a' : '#132847';
         }
         if (pIdx === 0) {
-         g.lineWidth = 0.7;
+         g.lineWidth = 1.1;
          g.strokeStyle = g.fillStyle;
          g.strokeText(ch, x, y);
         }
@@ -632,12 +644,14 @@ export function createBook(scene, paintingImg, maxAniso = 4) {
   if (camera) {
    const closedCenter = carriage.position.x + CW * 0.5;
    const pPan = portrait ? (phase === 'book' ? smooth((a - 5.35) / 1.9) : 1) : 0.5;
-   const openTarget = portrait ? (-PW * 0.52 * (1 - pPan) + PW * 0.52 * pPan) : 0;
+   const openTarget = portrait ? (-PW * 0.518 * (1 - pPan) + PW * 0.518 * pPan) : 0;
    const targetX = closedCenter * (1 - open) + openTarget * open;
-   const dist = portrait ? (5.18 - 0.18 * open) : 3.74;
-   const camY = portrait ? (3.55 + 0.20 * open) : 3.16;
-   const camZ = portrait ? (dist * 0.62) : (dist * 0.58);
-   camera.position.set(targetX + panX * 0.14, camY - panY * 0.08, camZ);
+   // Preserve page margins on short landscape and very narrow phones.
+   const distance = portrait ? Math.max(3.88, 2.98 / camera.aspect) : Math.max(3.85, 5.78 / camera.aspect);
+   const inclination = .66 - open * .25;
+   const camY = distance * Math.cos(inclination) + .1;
+   const camZ = distance * Math.sin(inclination);
+   camera.position.set(targetX + panX * 0.09, camY - panY * 0.08, camZ);
    camera.lookAt(targetX, 0.08, 0.04);
   }
 

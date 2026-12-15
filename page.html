@@ -129,6 +129,8 @@ EXTRA_CSS
 </style></head>
 <body>
 <svg style="display:none" aria-hidden="true">
+<symbol id="gift" viewBox="0 0 24 24"><path d="M4 11v10h10h6V11M2 7h20v4H2zM12 7v14M12 7C11-1 1 1 6 6Q7 7 12 7C13-1 23 1 18 6Q17 7 12 7Z"/></symbol>
+<symbol id="petals" viewBox="0 0 24 24"><path d="M12 16C4 17 2 11 2 6Q10 7 12 16Q14 7 22 6Q22 16 12 16ZM8 8Q9 4 12 1Q15 4 16 8M12 16V23M12 21Q15 17 19 18Q17 22 12 21Z"/></symbol>
 <symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
 <symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
 <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
@@ -160,7 +162,7 @@ EXTRA_CSS
 </div>
 <section id="skyText" hidden><div id="skyLine"></div><p id="sub"></p></section>
 <section id="gallery" hidden>
- <div id="photo"><div id="window"><img draggable="false" alt=""></div><div id="stamp"></div></div>
+ <div id="picture"><div id="photo"><div id="window"><img draggable="false" alt=""></div><div id="stamp"></div></div></div>
  <div id="comment"><small id="label"></small><h2></h2><p></p></div>
 </section>
 <button id="action" class="cream" hidden></button>
@@ -172,7 +174,7 @@ EXTRA_CSS
 <path fill="currentColor" stroke="none" style="color:var(--gold)" d="M110 0l1.4 3L115 4l-3.6 1-1.4 3-1.4-3L105 4l3.6-1ZM66 28l1 4 4 1-4 1-1 4-1-4-4-1 4-1ZM154 28l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
 </svg>
 <p id="byline" hidden></p>
-<h1>For Tine</h1><p id="caption">A little something from PJ</p>
+<h1>For Tine</h1><p id="caption">A little celebration from PJ</p>
 <div id="actions"><div id="choices"><button id="go"><svg><use href="#mail"/></svg> Open your gift</button><button id="no" aria-label="No" hidden><div id="cookie"><span>No</span></div><svg id="rabbit" viewBox="0 0 100 112" hidden aria-hidden="true">
 <path fill="#fff6e9" d="M20 46C-4-6 29-12 39 38Q50 35 58 38C68-11 95-1 79 46C109 84 73 95 51 93C18 95-6 82 20 46Z"/>
 <path fill="#ffaab3" stroke="none" d="M24 39C5 1 27 3 32 36ZM66 36C76 4 91 3 74 40Z"/>
@@ -188,16 +190,17 @@ EXTRA_CSS
 <header><button id="home" class="round" aria-label="Start over" title="Start over" hidden><svg><use href="#replay"/></svg></button><div id="buttons"><button class="round" id="listen" hidden title="Replay PJ’s voice" aria-label="Replay PJ’s voice"><svg><use href="#replay"/></svg></button><button id="hold" class="round" hidden></button><button class="round" id="music" aria-label="Mute music"><svg><use href="#sound"/></svg></button></div></header>
 <footer hidden><button class="round" id="previous" aria-label="Previous"><svg><use href="#back"/></svg></button><div id="dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><button id="thread"></button><button class="round" id="forward" aria-label="Next"><svg><use href="#next"/></svg></button></footer>
 <button id="skip" hidden>Skip to bouquet<svg><use href="#next"/></svg></button>
-<p id="hint" hidden>Tap a lily for a little message</p>
+<p id="hint" hidden>Tap a lily to read a note</p>
 </main>
-<dialog id="note" aria-labelledby="name"><article class="paper"><div class="sealSweep" aria-hidden="true"></div><button id="close" aria-label="Close letter"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
-<div class="noteHead" aria-hidden="true">✧ &nbsp; ❦ &nbsp; ✧</div>
+<dialog id="note" aria-labelledby="name"><button class="closeLetter" id="close" aria-label="Close letter"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+<article class="paper" tabindex="0" aria-labelledby="name"><div class="sealSweep" aria-hidden="true"></div>
+<div class="noteHead" aria-hidden="true"><svg><use href="#petals"/></svg></div>
 <h2 id="name">Tine,</h2>
-<p>Congratulations on finishing your exams!</p>
-<p>If I could keep one more picture in that sky, it would be the look on your face when you saw the flowers.</p>
-<p>I’m proud of you, and I wanted you to hear that before you get a single grade back.</p>
-<p>Tonight, I hope you get to fall asleep without wondering what you still need to study.</p>
-<p>And when you feel like playing again, save me a spot on your team. I’ll always pick you.</p>
-<div class="sign">PJ <span class="wax" aria-hidden="true"><svg><use href="#heart"/></svg></span></div>
+<p>You’re done with exams. Congratulations!</p>
+<p>Going through those screenshots made me laugh. Two games in one day, and somehow we ended up in the same spot by the river.</p>
+<p>Thanks for making time for those little breaks with me. They were some of my favorite parts of November.</p>
+<p>I know it can be hard to stop thinking about the questions after you’ve handed in that last paper. I hope you can give yourself a break tonight.</p>
+<p>I’m proud of how hard you worked, Tine. I wanted to say that before the results come in.</p>
+<div class="sign">PJ <span class="wax" aria-hidden="true"><svg><use href="#petals"/></svg></span></div>
 </article></dialog>
 <script>APP_CODE</script></body></html>
