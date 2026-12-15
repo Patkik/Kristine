@@ -2,7 +2,6 @@ import {Delaunay} from 'd3-delaunay';
 import {createNoise2D} from 'simplex-noise';
 import gsap from 'gsap';
 
-const ease = x => Math.min(1, Math.max(0, x));
 const noise2D = createNoise2D();
 
 function curl2D(x, y, t) {
@@ -15,8 +14,8 @@ function curl2D(x, y, t) {
 // Generate crack-free organic Voronoi shards via d3-delaunay, slightly denser toward center/signature.
 function cells(w, h) {
  const seeds = [];
- const cols = w > 420 ? 6 : 5;
- const rows = Math.min(7, Math.max(4, Math.round(h / 106)));
+ const cols = w > 420 ? 5 : 4;
+ const rows = Math.min(5, Math.max(3, Math.round(h / 130)));
  for (let j = 0; j < rows; j++) {
   for (let i = 0; i < cols; i++) {
    let sx = (i + 0.16 + 0.68 * Math.random()) * w / cols;
@@ -41,257 +40,299 @@ function cells(w, h) {
  return out;
 }
 
-function drawStar(ctx, x, y, r, color, alpha) {
- ctx.save();
- ctx.globalAlpha = alpha;
- ctx.fillStyle = color;
- ctx.shadowBlur = 10;
- ctx.shadowColor = color;
+// Read the visible text positions in one pass before adding any moving layers.
+// Offsets are relative to the scrolling article, including its padding.
+function blocksOnPage(page) {
+ const scroll = page.scrollTop;
+ return Array.from(page.children)
+  .filter(el => !el.classList.contains('sealSweep'))
+  .map(el => ({
+   el, x: el.offsetLeft, y: el.offsetTop - scroll,
+   width: getComputedStyle(el).width, height: el.offsetHeight
+  }));
+}
+
+function makePiece({x, y, pts}, blocks) {
+ const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+ const l = Math.floor(Math.min(...xs)), t = Math.floor(Math.min(...ys));
+ const r = Math.ceil(Math.max(...xs)), b = Math.ceil(Math.max(...ys));
+ const node = document.createElement('div');
+ node.className = 'piece';
+ Object.assign(node.style, {
+  left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px',
+  backgroundPosition: -l + 'px ' + -t + 'px',
+  clipPath: 'polygon(' + pts.map(([a, b]) => (a - l).toFixed(2) + 'px ' + (b - t).toFixed(2) + 'px').join(',') + ')',
+  transformOrigin: (x - l) + 'px ' + (y - t) + 'px'
+ });
+ node.style.setProperty('--border-x', 12 - l + 'px');
+ node.style.setProperty('--border-y', 12 - t + 'px');
+ // Only include blocks that intersect this tile, with a little room for
+ // handwritten descenders and the tilted signature. No inner scroll views.
+ for (const block of blocks) {
+  const slack = block.el.classList.contains('sign') ? 32 : 6;
+  if (block.y > b + slack || block.y + block.height < t - slack) continue;
+  const line = block.el.cloneNode(true);
+  line.removeAttribute('id');
+  Object.assign(line.style, {
+   left: block.x - l + 'px', top: block.y - t + 'px', width: block.width, margin: '0'
+  });
+  node.append(line);
+ }
+ return node;
+}
+
+// Build a few reusable, transparent star clusters outside playback. Only
+// the seam mask depends on the current page size and needs a live canvas.
+function cluster(blue) {
+ const stamp = document.createElement('canvas');
+ stamp.width = stamp.height = 40;
+ const ctx = stamp.getContext('2d', {willReadFrequently: true});
+ const color = blue ? '144,212,255' : '255,207,93';
+ const glow = ctx.createRadialGradient(20, 20, 0, 20, 20, 20);
+ glow.addColorStop(0, 'rgba(' + color + ',.85)');
+ glow.addColorStop(1, 'rgba(' + color + ',0)');
+ ctx.fillStyle = glow;
+ ctx.fillRect(0, 0, 40, 40);
+ ctx.fillStyle = blue ? '#edfbff' : '#fffae2';
+ ctx.fill(new Path2D('M20 10L21.3 18.7 25 20 21.3 21.3 20 30 18.7 21.3 15 20 18.7 18.7Z'));
+ const tile = document.createElement('canvas');
+ tile.width = tile.height = 128;
+ const paint = tile.getContext('2d', {willReadFrequently: true});
+ paint.globalCompositeOperation = 'lighter';
+ for (let i = 0; i < 8; i++) {
+  const u = i ? 14 + Math.random() * 100 : 64;
+  const v = i ? 14 + Math.random() * 100 : 64;
+  const r = i ? 1.1 + Math.random() * 1.9 : 4.4;
+  paint.drawImage(stamp, u - r * 4, v - r * 4, r * 8, r * 8);
+ }
+ const img = new Image(128, 128);
+ img.className = 'letterDust';
+ img.alt = '';
+ img.src = tile.toDataURL();
+ return img;
+}
+
+let sprites;
+function prepareStars() {
+ if (!sprites) sprites = [true, false, false, true, false, false].map(cluster);
+ return sprites;
+}
+
+// A single flash follows the same Voronoi edges as the pieces.
+function goldSeams(parts, w, h) {
+ const canvas = document.createElement('canvas');
+ canvas.className = 'letterSeams';
+ canvas.width = Math.ceil(w);
+ canvas.height = Math.ceil(h);
+ const ctx = canvas.getContext('2d');
+ ctx.lineJoin = 'round';
  ctx.beginPath();
- ctx.moveTo(x - r, y);
- ctx.lineTo(x - r * 0.22, y - r * 0.22);
- ctx.lineTo(x, y - r * 1.75);
- ctx.lineTo(x + r * 0.22, y - r * 0.22);
- ctx.lineTo(x + r, y);
- ctx.lineTo(x + r * 0.22, y + r * 0.22);
- ctx.lineTo(x, y + r * 1.75);
- ctx.lineTo(x - r * 0.22, y + r * 0.22);
- ctx.closePath();
- ctx.fill();
- ctx.restore();
+ for (const {pts} of parts) {
+  ctx.moveTo(...pts[0]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]);
+  ctx.closePath();
+ }
+ for (const [width, color] of [[9,'#ffc35442'], [4,'#ffca68b3'], [1.7,'#fffde5']]) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+ }
+ return canvas;
 }
 
 export function magicLetter(note, {chime, quiet, rustle, reduced}) {
  const page = note.querySelector('.paper');
  const close = note.querySelector('#close');
- const sweepEl = note.querySelector('.sealSweep');
- let flight = null, wantExit = false;
+ const sweep = note.querySelector('.sealSweep');
+ const animated = !reduced && window.Animation && window.KeyframeEffect;
+ let flight = null, ready = null, pending = null;
 
- function finish(exit) {
-  flight?.remove();
+ function finish() {
+  if (!flight) return;
+  const {exit, layer, animations, bell} = flight;
   flight = null;
+  window.removeEventListener('resize', finish);
+  clearTimeout(bell);
+  for (const a of animations) {
+   a.onfinish = null;
+   a.cancel();
+  }
+  layer?.remove();
   note.removeAttribute('data-flight');
   if (exit) {
    note.close();
    note.classList.remove('depart');
    quiet(false);
-  } else if (wantExit) {
-   leave();
   } else {
-   if (sweepEl && !reduced) {
-    gsap.fromTo(sweepEl, {xPercent: -120, opacity: 0.9}, {xPercent: 140, opacity: 0, duration: 0.72, ease: 'power2.out'});
+   if (sweep && animated) {
+    gsap.fromTo(sweep, {xPercent: -120, opacity: .8}, {xPercent: 140, opacity: 0, duration: .56, ease: 'power2.out'});
    }
    close.focus({preventScroll: true});
   }
  }
 
- function launch(exit) {
-  if (reduced) { finish(exit); return; }
-  const scroll = page.scrollTop;
-  const rect = page.getBoundingClientRect();
-  const {width: w, height: h, left, top} = rect;
-  const W = innerWidth, H = innerHeight;
+ function build(exit, {width: w, height: h}) {
   const layer = document.createElement('div');
-  const dust = document.createElement('canvas');
+  const blocks = blocksOnPage(page);
+  const parts = cells(w, h);
+  const duration = exit ? 980 : 1280;
+  const W = Math.min(innerWidth, 1120), H = Math.min(innerHeight, 960);
+  const tracks = [];
   layer.className = 'pieces';
   layer.inert = true;
   layer.setAttribute('aria-hidden', 'true');
-  note.append(layer);
-  flight = layer;
-  if (exit) note.classList.add('depart');
-  note.dataset.flight = exit ? 'out' : 'in';
+  layer.style.setProperty('--sheet-width', w + 'px');
+  layer.style.setProperty('--sheet-height', h + 'px');
+  const halo = document.createElement('div');
+  halo.className = 'letterHalo';
+  layer.append(halo);
+  tracks.push([halo, [
+   {transform: 'scale(.46)', opacity: 0},
+   {transform: 'scale(.96)', opacity: .84, offset: .43},
+   {transform: 'scale(1.62)', opacity: 0}
+  ]]);
 
-  const parts = cells(w, h), rnd = Math.random;
-  const maxDist = Math.hypot(w * 0.5, h * 0.5) || 1;
+  const sparks = [];
+  const stars = prepareStars();
   for (const tile of parts) {
-   const {x, y, pts} = tile;
-   const node = document.createElement('div');
-   const piece = page.cloneNode(true);
-   piece.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-   const ax = pts.map(p => p[0]), ay = pts.map(p => p[1]);
-   const l = Math.floor(Math.min(...ax)), t = Math.floor(Math.min(...ay));
-   node.className = 'piece';
-   Object.assign(node.style, {
-    left: left + l + 'px',
-    top: top + t + 'px',
-    width: Math.ceil(Math.max(...ax) - l) + 'px',
-    height: Math.ceil(Math.max(...ay) - t) + 'px',
-    clipPath: 'polygon(' + pts.map(([a, b]) => (a - l).toFixed(1) + 'px ' + (b - t).toFixed(1) + 'px').join(',') + ')',
-    transformOrigin: (x - l) + 'px ' + (y - t) + 'px'
+   const {x, y} = tile;
+   const piece = makePiece(tile, blocks);
+   layer.append(piece);
+   const rad = Math.hypot(x - w / 2, y - h / 2) / Math.hypot(w / 2, h / 2);
+   const angle = Math.atan2(y - h / 2, x - w / 2) + .4 * (Math.random() - .5);
+   const start = (exit ? .12 + rad * .17 : .03 + (1 - rad) * .23) + Math.random() * .055;
+   const span = .64;
+   const speed = .75 + .5 * Math.random();
+   const dx = Math.cos(angle) * W * .5 * speed;
+   const dy = (Math.sin(angle) * .4 - (exit ? .38 : 0)) * H * speed;
+   const turn = 155 * (Math.random() - .5);
+   const flip = 135 * (Math.random() - .5);
+   const [vx, vy] = curl2D(x, y, angle);
+   // Sample a curved flight path just once. All tracks share a timeline,
+   // so Escape can reverse a partially assembled letter without a jump.
+   const frames = [0, .11, .28, .48, .69, .87, 1].map(fraction => {
+    const t = exit ? fraction : 1 - fraction;
+    const f = t * t * (2 - t), b = Math.sin(t * t * (3 - 2 * t) * Math.PI);
+    const tx = dx * f + b * (52 * Math.sin(angle) + 22 * vx);
+    const ty = dy * f + b * (-42 * Math.cos(angle) + 22 * vy);
+    return {
+     offset: start + span * fraction,
+     opacity: Math.min(1, (1 - t) * 3.4),
+     transform: `translate3d(${tx}px,${ty}px,${-165 * f}px) rotateZ(${turn * f}deg) rotateY(${flip * b}deg) rotateX(${turn * .45 * b}deg) scale(${1 - .79 * f})`
+    };
    });
-   Object.assign(piece.style, {left: -l + 'px', top: -t + 'px', width: w + 'px', height: h + 'px'});
-   node.append(piece);
-   layer.append(node);
-   piece.scrollTop = scroll;
-
-   const rad = Math.hypot(x - w * 0.5, y - h * 0.5) / maxDist;
-   const angle = Math.atan2(y - h * 0.5, x - w * 0.5) + 0.42 * (rnd() - 0.5);
-   Object.assign(tile, {
-    node,
-    angle,
-    rad,
-    // Entrance arrives outside-in / top-to-bottom; exit cracks radially center-outward!
-    delay: exit ? (0.14 + 0.19 * rad + 0.08 * rnd()) : (0.08 + 0.24 * (1 - rad) + 0.09 * rnd()),
-    turn: 175 * (rnd() - 0.5),
-    flipX: 115 * (rnd() - 0.5),
-    flipY: 145 * (rnd() - 0.5),
-    speed: 0.72 + 0.48 * rnd(),
-    dots: Array.from({length: 6}, () => [rnd() - 0.5, rnd() - 0.5, rnd(), rnd()])
-   });
+   // Hold each endpoint during the stagger without a separate delay timer.
+   const final = frames[frames.length - 1];
+   frames.unshift({...frames[0], offset: 0});
+   if (!exit) frames.push({...final, offset: .96});
+   frames.push({...final, offset: 1, opacity: 0});
+   tracks.push([piece, frames]);
+   const dust = stars[sparks.length % stars.length].cloneNode();
+   dust.style.left = x - 64 + 'px';
+   dust.style.top = y - 64 + 'px';
+   dust.style.rotate = Math.round(Math.random() * 4) * 90 + 'deg';
+   sparks.push(dust);
+   const near = 'translate(0,0) scale(.52)';
+   const far = `translate(${dx * .88}px,${dy * .88}px) scale(1.32)`;
+   tracks.push([dust, [
+    {offset: 0, opacity: 0, transform: exit ? near : far},
+    {offset: start * .7, opacity: 0, transform: exit ? near : far},
+    {offset: start + .31, opacity: 1, transform: `translate(${dx * .36 + vx * 34}px,${dy * .36 + vy * 34}px) scale(1.1)`},
+    {offset: 1, opacity: 0, transform: exit ? far : near}
+   ]]);
   }
-  layer.append(dust);
+  const seams = goldSeams(parts, w, h);
+  layer.append(seams, ...sparks);
+  tracks.push([seams, [
+   {opacity: 0}, {offset: exit ? .025 : .71, opacity: 0},
+   {offset: exit ? .12 : .86, opacity: .94}, {offset: exit ? .25 : .99, opacity: 0},
+   {opacity: 0}
+  ]]);
+  tracks.push([page, exit
+   ? [{opacity: 1}, {opacity: 0, offset: .13}, {opacity: 0}]
+   : [{opacity: 0}, {opacity: 0, offset: .87}, {opacity: 1, offset: .95}, {opacity: 1}]
+  ]);
 
-  const ratio = Math.min(1.5, devicePixelRatio);
-  const ctx = dust.getContext('2d');
-  dust.width = W * ratio;
-  dust.height = H * ratio;
-  ctx.scale(ratio, ratio);
+  const animations = tracks.map(([el, frames]) =>
+   new Animation(new KeyframeEffect(el, frames, {duration, fill: 'both'}), document.timeline)
+  );
+  return {exit, layer, animations, duration, w, h};
+ }
 
-  // Free ambient invocation motes swirling in curl field
-  const swirlMotes = Array.from({length: 44}, (_, i) => ({
-   a: i * 0.62,
-   r: (0.15 + 0.85 * rnd()) * Math.min(W, H) * 0.42,
-   s: 1.4 + 2.4 * rnd(),
-   gold: i % 3 !== 0,
-   phase: rnd() * 6.28
-  }));
+ // Use idle time on the bouquet to measure the letter and prepare inert,
+ // detached fragments. Nothing plays or takes focus until the actual tap.
+ function discard() {
+  if (pending !== null) {
+   if (window.cancelIdleCallback) window.cancelIdleCallback(pending);
+   else clearTimeout(pending);
+   pending = null;
+  }
+  ready = null;
+ }
 
-  const start = performance.now(), duration = exit ? 1540 : 1960;
-  let bell = false, crackTone = false;
-  rustle(1.2, 970, 0.14);
+ function prepare() {
+  if (!animated || note.open || ready || pending !== null) return;
+  function warm() {
+   pending = null;
+   if (note.open) return;
+   note.classList.add('measuring');
+   try {
+    page.scrollTop = 0;
+    ready = build(false, page.getBoundingClientRect());
+   } finally {
+    note.classList.remove('measuring');
+   }
+  }
+  pending = window.requestIdleCallback ? window.requestIdleCallback(warm, {timeout: 900}) : setTimeout(warm, 320);
+ }
+
+ function launch(exit) {
+  if (sweep) {
+   gsap.killTweensOf(sweep);
+   sweep.style.opacity = 0;
+  }
+  if (!animated) {
+   flight = {exit, animations: []};
+   finish();
+   return;
+  }
+  const rect = page.getBoundingClientRect();
+  flight = !exit && ready?.w === rect.width && ready.h === rect.height ? ready : build(exit, rect);
+  discard();
+  const {layer, animations, duration} = flight;
+  note.dataset.flight = exit ? 'out' : 'in';
+  if (exit) note.classList.add('depart');
+  note.append(layer);
+  for (const animation of animations) animation.play();
+  animations[0].onfinish = finish;
+  window.addEventListener('resize', finish);
+  rustle(exit ? .62 : .83, 970, .14);
   chime(exit ? [81, 78, 74, 69] : [69, 74, 78, 81]);
-
-  function step(now) {
-   if (flight !== layer) return;
-   const p = ease((now - start) / duration);
-   if (p >= 1 || W !== innerWidth || H !== innerHeight) { finish(exit); return; }
-
-   if (!exit && p > 0.72 && !bell) { bell = true; chime([86, 90]); }
-   if (exit && p > 0.16 && !crackTone) { crackTone = true; chime([76, 83]); }
-
-   ctx.clearRect(0, 0, W, H);
-   ctx.globalCompositeOperation = 'lighter';
-
-   // 1. Celestial invocation halo during entrance assembly / crack burst on exit
-   const cx = left + w * 0.5, cy = top + h * 0.5;
-   const haloAlpha = exit
-    ? Math.sin(ease(p / 0.48) * Math.PI) * 0.68
-    : Math.sin(ease(p / 0.68) * Math.PI) * 0.62;
-   if (haloAlpha > 0.01) {
-    const rRing = Math.min(w, h) * (exit ? 0.25 + 0.55 * p : 0.68 - 0.32 * p);
-    ctx.save();
-    ctx.globalAlpha = haloAlpha;
-    ctx.strokeStyle = exit ? '#8bd0ff' : '#ffe39c';
-    ctx.lineWidth = 1.6;
-    ctx.shadowBlur = 14;
-    ctx.shadowColor = '#ffd573';
-    ctx.beginPath();
-    ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, rRing * 0.86, p * 3.1, p * 3.1 + Math.PI * 1.45);
-    ctx.strokeStyle = '#9bd6ff';
-    ctx.stroke();
-    ctx.restore();
-   }
-
-   // 2. Ambient curl-noise stardust streams swirling around the letter
-   const swirlFade = Math.sin(p * Math.PI);
-   for (const m of swirlMotes) {
-    const ang = m.a + (exit ? 1 : -1) * p * 3.2;
-    const rad = exit ? m.r * (0.35 + p * 1.25) : m.r * (1.28 - p * 0.92);
-    const sx = cx + Math.cos(ang) * rad;
-    const sy = cy + Math.sin(ang) * rad - (exit ? p * H * 0.22 : 0);
-    const [vx, vy] = curl2D(sx, sy, p * 1.4 + m.phase);
-    drawStar(ctx, sx + vx * 24, sy + vy * 24, m.s * (0.65 + 0.45 * swirlFade), m.gold ? '#ffe8a4' : '#9ed9ff', swirlFade * 0.72);
-   }
-
-   // 3. Exit radial crack ignition BEFORE shards separate
-   if (exit && p < 0.48) {
-    const crackWave = ease(p / 0.28);
-    const crackFade = 1 - ease((p - 0.24) / 0.24);
-    for (const {pts, rad} of parts) {
-     if (rad > crackWave * 1.15) continue;
-     ctx.save();
-     ctx.globalAlpha = crackFade * 0.85;
-     ctx.strokeStyle = rad < 0.45 ? '#fff0b3' : '#8ed2ff';
-     ctx.shadowBlur = 12;
-     ctx.shadowColor = '#ffbe4c';
-     ctx.lineWidth = 1.9;
-     ctx.beginPath();
-     for (const [u, v] of pts) ctx.lineTo(left + u, top + v);
-     ctx.closePath();
-     ctx.stroke();
-     ctx.restore();
-    }
-   }
-
-   // 4. Individual Voronoi shards + curl air drift + kintsugi golden lock seams
-   for (const {node, x, y, pts, angle, delay, turn, flipX, flipY, speed, dots} of parts) {
-    const t = ease((p - delay) / 0.56);
-    const a = exit ? t : 1 - t;
-    const f = a * a * (2 - a);
-    const b = Math.sin(a * Math.PI);
-    const s = 1 - 0.80 * f;
-
-    const [nx, ny] = curl2D(left + x, top + y, p * 1.8 + angle);
-    const swirlX = nx * 32 * b, swirlY = ny * 32 * b;
-    const dx = f * Math.cos(angle) * W * 0.52 * speed + b * 68 * Math.sin(angle) + swirlX;
-    const dy = f * (Math.sin(angle) * H * 0.40 * speed - (exit ? H * 0.38 : 0)) - b * 48 * Math.cos(angle) + swirlY;
-
-    node.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${(-185 * f).toFixed(1)}px) rotateZ(${(turn * f).toFixed(1)}deg) rotateY(${(flipY * b).toFixed(1)}deg) rotateX(${(flipX * b * 0.5).toFixed(1)}deg) scale(${s.toFixed(3)})`;
-    node.style.opacity = ease((1 - a) * 3.8);
-    node.style.setProperty('--shine', (0.72 * b).toFixed(3));
-
-    const light = ease((1 - a) * 2.8) * ease(a * 12);
-    if (light > 0) {
-     for (const [u, v, r, m] of dots) {
-      const X = left + x + dx + u * (76 + 98 * f);
-      const Y = top + y + dy + v * 120 + Math.sin(p * 9 + m * 24) * 10 - (exit ? f * 36 : 0);
-      const z = (0.75 + 2.1 * r) * (0.64 + 0.44 * Math.cos(p * 19 + m * 55));
-      drawStar(ctx, X, Y, z, m > 0.48 ? '#ffe8a4' : '#a8deff', light);
-     }
-    }
-
-    // Kintsugi gold-leaf weld flash as shard settles (entrance) or detaches (exit)
-    const seamGlow = 1 - Math.abs(a - 0.05) * 10.5;
-    if (seamGlow > 0) {
-     ctx.save();
-     ctx.globalAlpha = seamGlow * 0.92;
-     ctx.shadowBlur = 12;
-     ctx.shadowColor = '#ffbe4c';
-     ctx.strokeStyle = '#fff5bc';
-     ctx.lineWidth = 2.2;
-     ctx.beginPath();
-     for (const [u, v] of pts) ctx.lineTo(left + u, top + v);
-     ctx.closePath();
-     ctx.stroke();
-     ctx.restore();
-    }
-   }
-
-   ctx.globalCompositeOperation = 'source-over';
-   requestAnimationFrame(step);
-  }
-  step(start);
+  flight.bell = setTimeout(() => chime(exit ? [76, 83] : [86, 90]), duration * (exit ? .13 : .8));
  }
 
  function leave() {
-  if (!note.open || note.dataset.flight === 'out') return;
-  if (flight) { wantExit = true; return; }
-  launch(true);
+  if (!note.open || flight?.exit) return;
+  if (!flight) { launch(true); return; }
+  flight.exit = true;
+  if (!flight.animations[0].currentTime) { finish(); return; }
+  clearTimeout(flight.bell);
+  note.dataset.flight = 'out';
+  note.classList.add('depart');
+  for (const a of flight.animations) a.reverse();
+  chime([78, 74, 69]);
  }
 
  close.onclick = leave;
  note.oncancel = e => { e.preventDefault(); leave(); };
  note.onclick = e => { if (e.target === note) leave(); };
 
- return () => {
+ function open() {
   if (note.open) return;
-  wantExit = false;
   note.showModal();
   page.scrollTop = 0;
   quiet(true);
   launch(false);
- };
+ }
+ return {open, prepare, discard};
 }

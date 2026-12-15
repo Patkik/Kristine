@@ -69,6 +69,7 @@ main[data-mode="up"] #skyLine{font-family:Hand}
 #buttons .round{background:#051733bb}
 #skip{background:#06142e8c;border-radius:32px;padding:0 14px}
 #note{overscroll-behavior:contain}
+#note.measuring:not([open]){display:block;position:fixed;inset:0;margin:auto;visibility:hidden;pointer-events:none}
 @media(max-aspect-ratio:1.02){
  #volume{width:min(91vw,55dvh);font-size:min(1.72vw,1.02dvh);aspect-ratio:.69;translate:0 -3vh}
  .sheet,#cover{inset:0}
@@ -137,8 +138,8 @@ main[data-mode="up"] #skyLine{font-family:Hand}
  #writing{font-size:4.37em}
  #gallery.fly #photo{width:65vw}
 }
-#note::backdrop{background:#010c22b8;backdrop-filter:blur(7px);animation:mistIn .78s ease-out}
-#note.depart::backdrop{opacity:0;transition:opacity 1.18s ease-in}
+#note::backdrop{background:radial-gradient(ellipse,#102954a6,#01091edb);animation:mistIn .42s ease-out}
+#note.depart::backdrop{animation:none;opacity:0;transition:opacity .87s ease-in}
 @keyframes mistIn{from{opacity:0}to{opacity:1}}
 #note .paper{scrollbar-width:none;position:relative;overflow-x:hidden}
 #note .paper::-webkit-scrollbar{display:none}
@@ -146,12 +147,15 @@ main[data-mode="up"] #skyLine{font-family:Hand}
 #note .sealSweep{position:absolute;inset:0;background:linear-gradient(112deg,transparent 25%,rgba(255,244,186,.68) 49%,transparent 74%);pointer-events:none;opacity:0;transform:translateX(-120%)}
 #note .wax{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#e4838a,#9b2434 72%,#6d1421);box-shadow:0 3px 10px rgba(105,22,35,.36),inset 0 1px 2px rgba(255,234,210,.55);color:#fff2d6;margin-left:8px;vertical-align:middle}
 #note .wax svg{width:15px;height:15px;stroke:none;fill:currentColor}
-#note .pieces,#note canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
-#note .pieces{perspective:1100px}
-#note .piece{position:absolute;overflow:hidden;will-change:transform,opacity}
-#note .piece .paper{position:absolute;overflow:hidden;box-shadow:none;pointer-events:none}
-#note .piece:after{content:'';position:absolute;inset:0;background:linear-gradient(112deg,#a1d7ff96,#fff4bccc,#fff9ec21);opacity:var(--shine,.3)}
-#note[data-flight]>.paper{opacity:0;overflow:hidden}
+#note .pieces{position:absolute;inset:0;pointer-events:none;perspective:1100px}
+#note .piece{position:absolute;contain:strict;background:var(--paper-finish) no-repeat;background-size:var(--sheet-width) var(--sheet-height)}
+#note .piece>*{position:absolute}
+#note .piece:before{content:'';position:absolute;left:var(--border-x);top:var(--border-y);width:calc(var(--sheet-width) - 26px);height:calc(var(--sheet-height) - 26px);border:1px solid #a9814069}
+#note .letterSeams{position:absolute;inset:0;width:100%;height:100%}
+#note .letterDust{position:absolute;width:128px;height:128px}
+#note .letterHalo{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(var(--sheet-width),var(--sheet-height));aspect-ratio:1;border:2px solid #ffe5a5;border-radius:50%;background:radial-gradient(closest-side,transparent 91%,#ffcc6638 99%,#fff4c392)}
+#note .letterHalo:before{content:'';position:absolute;inset:7%;border:1px solid #b3eaffb8;border-left-color:transparent;border-radius:50%}
+#note[data-flight]>.paper{touch-action:none}
 #note[data-flight] #close{pointer-events:none}
 main.webgl-book #bookBox{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;opacity:0;pointer-events:none}
 main.webgl-lake #lake{opacity:0;transition:opacity .7s}

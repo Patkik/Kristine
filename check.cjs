@@ -57,9 +57,22 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(tracks.length,5);
  [36,48,36,30.6,40].forEach((d,i)=>assert.ok(Math.abs(tracks[i]-d)<.15));
  console.log('Verified four score cues, voice replay and all seven messages');
- await click('go');await p.waitForSelector('#note[open]:not([data-flight])');await shot('letter');
+ const letterReady=()=>p.waitForSelector('#note[open]:not([data-flight])');
+ const letterGone=async()=>{
+  await p.waitForSelector('#note',{state:'hidden'});
+  assert.equal(await p.locator('#note[data-flight], #note .pieces, #note .piece, #note canvas').count(),0);
+ };
+ await click('go');await letterReady();await shot('letter');
+ assert.equal(await p.locator('#close').evaluate(button=>document.activeElement===button),true);
  await p.locator('#note>.paper').evaluate(el=>el.scrollTop=el.scrollHeight);
- await click('close');await p.waitForSelector('#note',{state:'hidden'});assert.equal(await p.locator('.piece').count(),0);await click('again');await click('skip');await click('home');
+ await click('close');await letterGone();
+ // Interrupt an entrance while the pieces are still moving.
+ await click('go');await p.keyboard.press('Escape');await letterGone();
+ await click('go');await p.setViewportSize({width:390,height:660});await letterReady();
+ assert.equal(await p.locator('#note>.paper').evaluate(el=>el.scrollTop),0);
+ await p.mouse.click(3,3);await p.setViewportSize({width:390,height:844});await letterGone();
+ console.log('Verified letter, early exit, resize and animation cleanup');
+ await click('again');await click('skip');await click('home');
  await wait('start');assert.deepEqual(errors,[]);
  }finally{await b.close()}
 })()

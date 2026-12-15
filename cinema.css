@@ -51,9 +51,10 @@ main[data-mode="intro"] #skyLine{font-style:italic;color:#fff0cb}
 #note .noteHead svg{width:26px;height:26px;stroke-width:1.2}
 #note .wax{background:radial-gradient(circle at 30% 25%,#6585c9,#19396c 72%,#0a265a);box-shadow:0 2px 4px #0004,inset 0 0 0 3px #18305e4d}
 #note .wax svg{stroke:#ffe2aa;fill:none;stroke-width:1.6;width:18px;height:18px}
-#note .paper{width:min(92vw,564px);padding:clamp(25px,4dvh,42px) clamp(30px,5vw,58px);max-height:89dvh;background:radial-gradient(ellipse at 39% 16%,#fffef8,#fff7e6 74%,#f9e9cd)}
-#note .paper h2,.sign{font:48px/1 Hand}
-#note .paper p{font-size:clamp(19px,min(2.6dvh,4.9vw),23px);line-height:1.2;margin:12px 0}
+#note{--paper-finish:radial-gradient(ellipse at 39% 16%,#fffef8,#fff7e6 74%,#f9e9cd)}
+#note .paper{width:min(92vw,564px);padding:clamp(25px,4dvh,42px) clamp(30px,5vw,58px);max-height:89dvh;background:var(--paper-finish)}
+#note :is(.paper,.piece) h2,.sign{font:48px/1 Hand}
+#note :is(.paper,.piece) p{font-size:clamp(19px,min(2.6dvh,4.9vw),23px);line-height:1.2;margin:12px 0}
 #note .closeLetter{position:absolute;right:13px;top:13px;width:44px;height:44px;z-index:1}
 #note[data-flight] #close{opacity:0}
 #note .paper{scrollbar-width:thin;scrollbar-color:#aa874b61 transparent}

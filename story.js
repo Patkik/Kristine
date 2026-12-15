@@ -169,6 +169,7 @@ function nextCard(dir) {
 }
 
 function show(phase) {
+ if (state.phase === 'end') letter.discard();
  phaseId++; state.phase = phase; state.age = 0; state.film = -1; state.step = 0; filmShot = -1;
  state.turn = state.tilt = 0; state.pick = -1; state.pulse = 0; activeCue = '';
  paused = false; drag = null; waiting = 0; px = py = 0; biting = false;
@@ -191,7 +192,10 @@ function show(phase) {
   go.innerHTML = icon(start ? 'gift' : ask ? 'petals' : 'mail') + (start ? 'Open your gift' : ask ? 'Yes, please' : 'Read my letter');
   queued = false; clicks = 0; no.dataset.bites = 0; no.hidden = !ask; $('#cookie').style.cssText = ''; rabbit.setAttribute('hidden', '');
   $('#joke').hidden = true; on('#again', phase === 'end'); on('#hint', phase === 'end');
-  if (phase === 'end') state.film = 11;
+  if (phase === 'end') {
+   state.film = 11;
+   letter.prepare();
+  }
   fadeIn(copy);
   if (!reduced && start) {
    gsap.fromTo('#flourish', {opacity: 0, scale: 0.88}, {opacity: 1, scale: 1, duration: 1.15, ease: 'power3.out', clearProps: 'transform'});
@@ -429,7 +433,7 @@ function respond(ev) {
   crumbs(r.left + r.width * 0.5, r.top + r.height * 0.5, 20, true);
   show('return');
  } else if (p === 'ask') { if (biting) queued = true; else show('give'); }
- else if (p === 'end') openLetter();
+ else if (p === 'end') letter.open();
 }
 
 function reset() {
@@ -447,7 +451,7 @@ $('#skip').onclick = () => { if (paused) return; $('#fade').style.opacity = 0; s
 $('#previous').onclick = () => { if (!paused) nextCard(-1); };
 $('#forward').onclick = () => { if (!paused) nextCard(1); };
 $('#thread').onclick = () => { if (paused) return; auto = !auto; turnAt = state.age; $('#thread').textContent = auto ? 'Pause cards' : 'Play all'; };
-const openLetter = magicLetter(note, {chime, quiet, rustle, reduced});
+const letter = magicLetter(note, {chime, quiet, rustle, reduced});
 
 main.onpointerdown = e => {
  if (!ready || paused || e.target.closest('button')) return;
@@ -477,7 +481,14 @@ document.onkeydown = e => {
  if (state.phase === 'end' && /^[1-7]$/.test(e.key)) petal(0, 0, +e.key - 1);
 };
 document.onvisibilitychange = () => { controls(); last = performance.now(); };
-window.onresize = () => { if (ready) requestAnimationFrame(() => render(true)); };
+window.onresize = () => {
+ if (!ready) return;
+ if (state.phase === 'end' && !note.open) {
+  letter.discard();
+  letter.prepare();
+ }
+ requestAnimationFrame(() => render(true));
+};
 
 async function boot() {
  const bar = $('progress'), loader = $('#boot');
