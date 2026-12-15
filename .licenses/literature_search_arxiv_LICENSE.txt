@@ -1,0 +1,6 @@
+arXiv API Terms of Use Notification
+Timestamp: 2026-12-15T21:35:00+08:00
+
+User notification recorded: Please review the arXiv API Terms of Use at
+https://info.arxiv.org/help/api/index.html and always verify the individual
+license attached to any retrieved arXiv paper before redistribution or derivative use.
